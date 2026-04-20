@@ -6,26 +6,31 @@ import torch
 import librosa
 import numpy as np
 import tempfile
+import sys
+import random
+
+try:
+    from backend.services.evaluation_engine import HybridEvaluator
+    from backend.services.audio_processing import AudioProcessor
+    from backend.services.score_fusion import ScoreFusionEngine
+except ImportError:
+    import sys
+    sys.path.append("..")
+    from services.evaluation_engine import HybridEvaluator
+    from services.audio_processing import AudioProcessor
+    from services.score_fusion import ScoreFusionEngine
+
 try:
     import google.generativeai as genai
 except ImportError:
     genai = None
 
-# Mock loaded models
-from sentence_transformers import SentenceTransformer, util
 import whisper
-import pickle
 
 router = APIRouter()
 
-# Load models defensively
-TEXT_MODEL_PATH = "../models/text_model"
-if os.path.exists(TEXT_MODEL_PATH):
-    print("Loading custom text model...")
-    text_model = SentenceTransformer(TEXT_MODEL_PATH)
-else:
-    print("Loading default text model...")
-    text_model = SentenceTransformer('all-MiniLM-L6-v2')
+evaluator = HybridEvaluator()
+audio_processor = AudioProcessor()
 
 try:
     print("Loading Whisper STT model...")
@@ -47,17 +52,40 @@ except:
 class QuestionRequest(BaseModel):
     topic: str
     difficulty: str = "medium"
+    asked_ids: list = []
 
 class AnswerEvalRequest(BaseModel):
     ideal_answer: str
     user_answer: str
+    keywords: list = []
 
 class FeedbackRequest(BaseModel):
     log: list
     topic: str
     average_behavior: float
 
-import random
+class FusionRequest(BaseModel):
+    log: list
+    behavior_score: float
+
+@router.post("/fusion-matrix")
+async def get_fusion_matrix(req: FusionRequest):
+    try:
+        total_tech = sum(x.get("tech_score", 0) for x in req.log)
+        avg_tech = total_tech / len(req.log) if req.log else 0
+        
+        # Voice scores shouldn't exist if answered in text, frontend has overall_fusion per answer
+        mode = "text"
+        
+        fusion_outputs = ScoreFusionEngine.calculate_final_fusion(
+            tech_score=avg_tech / 10.0, 
+            voice_score=None, # In multi-modal log, we would parse this if populated
+            behavior_score=req.behavior_score,
+            mode=mode
+        )
+        return fusion_outputs
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=str(e))
 
 @router.post("/generate-question")
 async def generate_question(req: QuestionRequest):
@@ -69,32 +97,29 @@ async def generate_question(req: QuestionRequest):
             
         topic = req.topic
         if topic in bank and len(bank[topic]) > 0:
-            return random.choice(bank[topic])
+            available = [q for q in bank[topic] if q.get("id") not in req.asked_ids]
             
-    # Fallback if bank is missing or empty
+            # Try to match difficulty
+            difficulty_matched = [q for q in available if q.get("difficulty", "").lower() == req.difficulty.lower()]
+            
+            if difficulty_matched:
+                return random.choice(difficulty_matched)
+            elif available:
+                return random.choice(available)
+            
     return {
+        "id": -1,
         "question": f"Explain the core principles of {req.topic} in a {req.difficulty} context.",
-        "ideal_answer": "This is a placeholder ideal answer highlighting the key concepts since the question bank was missing."
+        "ideal_answer": "This is a placeholder ideal answer highlighting the key concepts since the question bank was missing.",
+        "keywords": ["concepts", "principles"]
     }
 
 @router.post("/evaluate-answer")
 async def evaluate_answer(req: AnswerEvalRequest):
-    if not req.user_answer.strip():
-        return {"score": 0.0, "feedback": "Empty answer provided."}
-        
-    embeddings1 = text_model.encode(req.ideal_answer, convert_to_tensor=True)
-    embeddings2 = text_model.encode(req.user_answer, convert_to_tensor=True)
-    cosine_scores = util.cos_sim(embeddings1, embeddings2)
-    
-    score = cosine_scores.item() * 100
-    
-    # Penalize short answers
-    if len(req.user_answer.split()) < 5:
-        score *= 0.5
-        
-    score = score if score >= 30 else random.uniform(1.0, 9.9)
-        
-    return {"score": max(0, min(100, round(score, 2)))}
+    result = evaluator.evaluate(req.user_answer, req.ideal_answer, req.keywords)
+    # The frontend expects a 0-100 score matrix historically, let's scale the /10 score up to /100 temporarily for UI compat.
+    result["score"] = result["score"] * 10
+    return result
 
 @router.post("/evaluate-voice")
 async def evaluate_voice(
@@ -116,45 +141,17 @@ async def evaluate_voice(
         else:
             transcribed_text = "Dummy transcription."
             
-        # 2. NLP Eval
-        nlp_score = 50.0
-        if transcribed_text.strip():
-            emb1 = text_model.encode(ideal_answer, convert_to_tensor=True)
-            emb2 = text_model.encode(transcribed_text, convert_to_tensor=True)
-            nlp_score = util.cos_sim(emb1, emb2).item() * 100
-            if nlp_score < 30.0:
-                nlp_score = random.uniform(1.0, 9.9)
+        # 2. NLP Eval (Hybrid Rule Engine)
+        # Attempt to extract keywords from form or pass empty
+        nlp_result = evaluator.evaluate(transcribed_text, ideal_answer, []) 
+        nlp_score = nlp_result["score"] * 10 # Scale to 100
             
-        # 3. Audio Features
-        try:
-            y, sr = librosa.load(temp_path, sr=16000)
-            non_silent = librosa.effects.split(y, top_db=20)
-            total_duration = librosa.get_duration(y=y, sr=sr)
-            speaking_duration = sum((intv[1] - intv[0]) / sr for intv in non_silent)
-            silence_duration = total_duration - speaking_duration
-            pause_ratio = silence_duration / total_duration if total_duration > 0 else 0
+        # 3. Audio Features (Librosa DSP Custom Engine)
+        metrics = audio_processor.extract_features(temp_path)
             
-            onset_env = librosa.onset.onset_strength(y=y, sr=sr)
-            peaks = librosa.util.peak_pick(onset_env, pre_max=3, post_max=3, pre_avg=3, post_avg=5, delta=0.5, wait=10)
-            rate = len(peaks) / total_duration if total_duration > 0 else 0
-            
-            mean_energy = float(np.mean(librosa.feature.rms(y=y)))
-            
-            # Dummy pitch
-            pitch_variation = 10.0
-            
-            features = [rate, pause_ratio, mean_energy, pitch_variation]
-        except:
-            features = [2.0, 0.2, 0.05, 10.0]
-            
-        # 4. Custom Voice Model Score
-        if voice_model:
-            preds = voice_model.predict([features])[0]
-            fluency, confidence = preds[0]*100, preds[1]*100
-        else:
-            # Heuristic map
-            fluency = 100 - (abs(3.0 - features[0]) * 10)
-            confidence = 100 - (features[1] * 100)
+        # 4. Custom Voice Score
+        fluency = metrics["fluency_score"] * 10
+        confidence = metrics["confidence_score"] * 10
             
         voice_score = max(0, min(100, (fluency + confidence) / 2))
         final_fusion_voice = 0.5 * nlp_score + 0.5 * voice_score

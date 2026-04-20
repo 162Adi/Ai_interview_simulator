@@ -13,6 +13,7 @@ function App() {
   
   const [questionIndex, setQuestionIndex] = useState(0);
   const [questionData, setQuestionData] = useState(null);
+  const [askedIds, setAskedIds] = useState([]);
   
   const [scores, setScores] = useState({
     tech: null,
@@ -29,6 +30,7 @@ function App() {
   const [interviewLog, setInterviewLog] = useState([]);
   const [isInterviewComplete, setIsInterviewComplete] = useState(false);
   const [finalFeedback, setFinalFeedback] = useState("");
+  const [finalMetrics, setFinalMetrics] = useState(null);
   const [isParsingFeedback, setIsParsingFeedback] = useState(false);
 
   const generateQuestion = async () => {
@@ -37,10 +39,13 @@ function App() {
       const response = await fetch('http://localhost:8000/api/interview/generate-question', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ topic, difficulty: difficulties[questionIndex] })
+        body: JSON.stringify({ topic, difficulty: difficulties[questionIndex], asked_ids: askedIds })
       });
       const data = await response.json();
       setQuestionData(data);
+      if (data.id) {
+        setAskedIds(prev => [...prev, data.id]);
+      }
       // Reset tech/voice scores for new question, keep behavior intact
       setScores(prev => ({ ...prev, tech: null, voice: null, finalScore: null }));
     } catch (err) {
@@ -103,13 +108,23 @@ function App() {
   const submitForFinalFeedback = async () => {
     setIsParsingFeedback(true);
     try {
-      const response = await fetch('http://localhost:8000/api/interview/interview-feedback', {
+      // 1. Fetch Text Feedback
+      const fResponse = await fetch('http://localhost:8000/api/interview/interview-feedback', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ log: interviewLog, topic: topic, average_behavior: scores.behavior })
       });
-      const data = await response.json();
-      setFinalFeedback(data.feedback);
+      const fData = await fResponse.json();
+      setFinalFeedback(fData.feedback);
+      
+      // 2. Fetch Structured Final Metrics
+      const mResponse = await fetch('http://localhost:8000/api/interview/fusion-matrix', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ log: interviewLog, behavior_score: scores.behavior })
+      });
+      const mData = await mResponse.json();
+      setFinalMetrics(mData);
     } catch (err) {
       console.error(err);
       setFinalFeedback("Failed to fetch API feedback.");
@@ -144,7 +159,29 @@ function App() {
             <div style={{ margin: '2rem 0', padding: '2rem', border: '1px solid rgba(0, 255, 136, 0.3)', borderRadius: '12px', textAlign: 'center', background: 'rgba(0, 255, 136, 0.05)' }}>
                <h3 style={{ fontSize: '1.2rem', color: '#a0c4ff', marginBottom: '0.5rem' }}>Final Computed Average</h3>
                <div style={{ fontSize: '4rem', fontWeight: 'bold', color: 'var(--success)' }}>{averageScore} <span style={{fontSize: '1.5rem', color: '#666'}}>/ 100</span></div>
+               
+               {finalMetrics && (
+                   <div style={{ display: 'flex', justifyContent: 'center', gap: '2rem', marginTop: '1.5rem', paddingTop: '1.5rem', borderTop: '1px solid rgba(255,255,255,0.1)' }}>
+                       <div>
+                           <p style={{ color: '#8f9bb3' }}>Tech Rating</p>
+                           <p style={{ fontSize: '1.5rem', fontWeight: 'bold' }}>{finalMetrics.technical_rating_100}%</p>
+                       </div>
+                       <div>
+                           <p style={{ color: '#8f9bb3' }}>HR Rating</p>
+                           <p style={{ fontSize: '1.5rem', fontWeight: 'bold' }}>{finalMetrics.hr_rating_100}%</p>
+                       </div>
+                   </div>
+               )}
             </div>
+
+            {finalMetrics && (
+               <div style={{ margin: '1rem 0', padding: '1rem', background: finalMetrics.hire_recommendation.includes('HIRE') ? 'rgba(0, 255, 136, 0.1)' : 'rgba(255, 71, 87, 0.1)', border: finalMetrics.hire_recommendation.includes('HIRE') ? '1px solid var(--success)' : '1px solid #ff4757', borderRadius: '8px', textAlign: 'center' }}>
+                  <h3 style={{ margin: 0, color: finalMetrics.hire_recommendation.includes('HIRE') ? 'var(--success)' : '#ff4757' }}>
+                      Status Decision: {finalMetrics.hire_recommendation}
+                  </h3>
+               </div>
+            )}
+            
             <div style={{ marginTop: '2rem' }}>
                {finalFeedback ? (
                   <div style={{ padding: '1.5rem', background: 'rgba(255,255,255,0.05)', borderRadius: '8px' }}>

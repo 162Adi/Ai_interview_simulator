@@ -7,8 +7,8 @@ const CameraView = ({ setBehaviorScores }) => {
   const [isRecording, setIsRecording] = useState(false);
 
   useEffect(() => {
-    // Setup WebSocket
-    wsRef.current = new WebSocket('ws://localhost:8000/ws/vision');
+    // Setup WebSocket matching FastAPI's router prefix
+    wsRef.current = new WebSocket('ws://localhost:8000/api/vision/ws/vision');
     
     wsRef.current.onopen = () => {
       console.log('Vision WS connected');

@@ -26,11 +26,17 @@ def train_model(dataset_path="../data/dataset.json", model_output_path="../model
 
     train_examples = []
     for item in train_data:
-        train_examples.append(InputExample(texts=[item['ideal_answer'], item['user_answer']], label=float(item['score'])))
+        ideal_ans = item.get("ideal_answer", "")
+        for ans in item.get("answers", []):
+            score_normalized = float(ans.get("score", 0)) / 10.0
+            train_examples.append(InputExample(texts=[ideal_ans, ans.get("text", "")], label=score_normalized))
     
     val_examples = []
     for item in val_data:
-        val_examples.append(InputExample(texts=[item['ideal_answer'], item['user_answer']], label=float(item['score'])))
+        ideal_ans = item.get("ideal_answer", "")
+        for ans in item.get("answers", []):
+            score_normalized = float(ans.get("score", 0)) / 10.0
+            val_examples.append(InputExample(texts=[ideal_ans, ans.get("text", "")], label=score_normalized))
 
     # Use a small and fast transformer suitable for grading
     # miniLM has great performance/speed trade-off

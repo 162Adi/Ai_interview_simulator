@@ -15,8 +15,7 @@ except Exception as e:
     yolo_model = None
 
 try:
-    import mediapipe as mp
-    mp_face_mesh = mp.solutions.face_mesh
+    import mediapipe.python.solutions.face_mesh as mp_face_mesh
     face_mesh = mp_face_mesh.FaceMesh(
         max_num_faces=1,
         refine_landmarks=True,
@@ -65,7 +64,9 @@ def analyze_eye_tracking(frame):
 @router.websocket("/ws/vision")
 async def vision_websocket(websocket: WebSocket):
     await websocket.accept()
-    warning_count = 0
+    violation_frames = 0
+    strike_count = 0
+    look_away_frames = 0
     cumulative_behavior_score = 100
     
     try:
@@ -99,22 +100,29 @@ async def vision_websocket(websocket: WebSocket):
                         cumulative_behavior_score -= 10
                         flags.append("Cell phone detected! Potential cheating.")
                         
-                    # Cheating triggers termination tracker
+                    # State Machine: Frame Violations -> Strikes
                     if persons > 1 or phone:
-                        warning_count += 1
-                        
+                        violation_frames += 1
+                        if violation_frames > 10:  # ~1 second of sustained cheating registers a formal strike
+                            strike_count += 1
+                            violation_frames = 0
+                    
                     if not eye_contact:
-                        cumulative_behavior_score -= 2
-                        flags.append("Poor eye contact.")
+                        look_away_frames += 1
+                        if look_away_frames > 20: 
+                            flags.append("WARNING: Looking away from screen detected.")
+                            cumulative_behavior_score -= 2
+                    else:
+                        look_away_frames = max(0, look_away_frames - 1)
                         
-                    # Keep score bounded
-                    cumulative_behavior_score = max(0, min(100, cumulative_behavior_score))
-                        
-                    if warning_count >= 5 and warning_count < 15 and (persons > 1 or phone):
-                        flags.append("WARNING: Repeated cheating behavior will immediately terminate the interview.")
-                        
-                    if warning_count > 15: # Requires a few frames of continuous cheating to terminate instead of instantly snapping
-                        await websocket.send_json({"terminate": True, "reason": "Repeated cheating violations detected."})
+                    # Enforce Strict Striking Rule
+                    if strike_count == 1:
+                        flags.append("CRITICAL WARNING: Integrity Violation Detected. One more violation will terminate the interview.")
+                    elif strike_count >= 2:
+                        await websocket.send_json({
+                            "terminate": True, 
+                            "reason": "Interview Terminated: Multiple integrity violations detected (Multiface / Phone usage)."
+                        })
                         continue
                         
                     response = {

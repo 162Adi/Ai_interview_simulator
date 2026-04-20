@@ -1,0 +1,36 @@
+[
+  {
+    "id": 1,
+    "category": "DSA",
+    "topic": "Searching",
+    "difficulty": "Easy",
+    "question": "What is binary search?",
+    "ideal_answer": "Binary search is a searching algorithm for sorted arrays that repeatedly divides the search interval in half.",
+    "keywords": ["sorted","search","half","divide","log n"],
+    "answers": [
+      {"text":"Used on sorted arrays by halving search space","score":9},
+      {"text":"Efficient search in sorted list with O(log n) time","score":10},
+      {"text":"Faster than linear search","score":5},
+      {"text":"Binary search is a sorting algorithm","score":2},
+      {"text":"Trees are useful data structures","score":0}
+    ],
+    "marks":10
+  },
+  {
+    "id": 2,
+    "category": "Aptitude",
+    "topic": "Probability",
+    "difficulty": "Medium",
+    "question": "What is the probability of rolling a 3 on a standard six-sided die?",
+    "ideal_answer": "The probability is 1/6, because there is one targeted outcome out of six possible uniform outcomes.",
+    "keywords": ["1/6", "one", "six", "outcome"],
+    "answers": [
+      {"text":"It is 1/6.","score":10},
+      {"text":"There is a one in 6 chance.","score":9},
+      {"text":"It's a low chance, out of 6.","score":5},
+      {"text":"Maybe 50%.","score":0},
+      {"text":"A dice has numbers.","score":0}
+    ],
+    "marks":10
+  }
+]
