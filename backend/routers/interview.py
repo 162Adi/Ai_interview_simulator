@@ -89,28 +89,33 @@ async def get_fusion_matrix(req: FusionRequest):
 
 @router.post("/generate-question")
 async def generate_question(req: QuestionRequest):
-    # Load from pre-generated question bank locally instead of generating dynamically
-    bank_path = "../data/question_bank.json"
-    if os.path.exists(bank_path):
-        with open(bank_path, "r", encoding="utf-8") as f:
-            bank = json.load(f)
+    # Determine accurate dataset from topic
+    if "DSA" in req.topic:
+        file_path = "../datasets/dsa_dataset.json"
+    elif "Aptitude" in req.topic:
+        file_path = "../datasets/aptitude_dataset.json"
+    else:
+        file_path = "../datasets/dsa_dataset.json"
+        
+    if os.path.exists(file_path):
+        with open(file_path, "r", encoding="utf-8") as f:
+            dataset = json.load(f)
             
-        topic = req.topic
-        if topic in bank and len(bank[topic]) > 0:
-            available = [q for q in bank[topic] if q.get("id") not in req.asked_ids]
-            
-            # Try to match difficulty
-            difficulty_matched = [q for q in available if q.get("difficulty", "").lower() == req.difficulty.lower()]
-            
-            if difficulty_matched:
-                return random.choice(difficulty_matched)
-            elif available:
-                return random.choice(available)
+        # Filter out what's been asked globally across the array
+        available = [q for q in dataset if q.get("id") not in req.asked_ids]
+        
+        # Try to match strict difficulty boundaries
+        difficulty_matched = [q for q in available if q.get("difficulty", "").lower() == req.difficulty.lower()]
+        
+        if difficulty_matched:
+            return random.choice(difficulty_matched)
+        elif available:
+            return random.choice(available)
             
     return {
         "id": -1,
         "question": f"Explain the core principles of {req.topic} in a {req.difficulty} context.",
-        "ideal_answer": "This is a placeholder ideal answer highlighting the key concepts since the question bank was missing.",
+        "ideal_answer": f"This is a placeholder ideal answer highlighting the key concepts for {req.topic} since the procedural local storage wasn't found.",
         "keywords": ["concepts", "principles"]
     }
 
