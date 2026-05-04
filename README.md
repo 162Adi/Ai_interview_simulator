@@ -6,10 +6,45 @@ A complete end-to-end multi-modal AI Interview Evaluation System featuring conti
 
 This system features dual-answer modes (Voice / Text) tailored explicitly for **DSA** and **Aptitude** interviews, mapping real-time webcam data to terminate interview instances dynamically if repeated violations occur.
 
-The system evaluates a candidate across multi-modal fusion vectors:
-- **Technical Accuracy Check (50-80%)**: Fine-tuned PyTorch transformers score semantic answer matches.
-- **Vocal Fluency Analytics (20%)**: Audio wave characteristics parsed by Random Forests. (Skipped for Text-only submissions).
-- **Vision Tracking & Terminations (15-20%)**: Live websocket video limits instances of foul play. Two violations end the session!
+The system evaluates a candidate across multi-modal fusion vectors integrating three precise components:
+
+### 1. Technical Accuracy Check (Hybrid NLP Model)
+- **Mathematical Cosine Vector Mapping:** Computes SBERT Cosine Similarity baseline mapping semantic relationships.
+- **Formula:** `Base Score = cos(UserAnswerVector, IdealAnswerVector) * 10`
+- **Rule Adjustments:** 
+  - `Keyword Coverage = (Matched Keywords / Total Keywords)`
+  - `Bonus = Keyword Coverage * 1.5`
+  - `Final Tech Score = Base Score + Bonus - Length Penalties - Contradiction Deductions`
+
+### 2. Vocal Fluency Analytics (DSP + Librosa)
+The voice engine strips `.wav` binaries, strictly measuring audio peaks without relying on unexplainable LLMs.
+- **Preprocessing:** Isolates non-silent sequences using decibel thresholds (`librosa.effects.split(top_db=20)`).
+- **Core Feature Formulas:**
+  - `Hesitation Ratio (HR) = Silence Duration / Total Audio Duration`
+  - `Speaking Rate (SR) = Onset Peaks / Active Speaking Duration`
+  - `Pitch Variance (PV) = Standard Deviation of Pitch Matrix (np.std)`
+- **Rule-Based Fluency Formulation:**
+  - `Fluency Score = 10.0 - (HR * 5) - (Filler Word Count * 0.5)`
+  - `Confidence Score = 10.0 - Penalties(Loudness RMS < 0.02, Pitch Variance < 50)`
+- *(Note: This module is dynamically bypassed for text-only workflows).*
+
+### 3. Vision Tracking & Terminations (WebSocket Frame Machine)
+Live behavior tracking operates a continuous deduction state machine scaling from `100`.
+- **Deduction Matrix:**
+  - `Multiface Detection -> Behavior Score -= 5`
+  - `Cell Phone Detection -> Behavior Score -= 10`
+  - `Eye Contact Absence (> 20 frames) -> Behavior Score -= 2`
+- **Strike Algorithm:**
+  - `Violation Frame Tracker = Accumulates continuous anomalous detections.`
+  - `IF (Violation Frames > 10) -> Strike Count += 1`
+  - `IF (Strike Count == 2) -> Trigger Interview Termination Protocol`
+
+### Final Multi-Modal Score Fusion Matrix
+*For Voice/Multimedia Responses:*
+`Overall Fusion Matrix = (Technical AI Score * 0.5) + (Vocal Quality Score * 0.3) + (Vision Behavior Integrity * 0.2)`
+
+*For Standard Text Typing Responses:*
+`Overall Fusion Matrix = (Technical AI Score * 0.8) + (Vision Behavior Integrity * 0.2)`
 
 ## 📦 Core Libraries and Technologies Explained
 
@@ -24,9 +59,9 @@ For each pair, the script computes an `ideal_answer` representing ground truth, 
 1. **`sentence-transformers` & `torch` (PyTorch)**
    - *Why?* To perform mathematical Cosine Similarity equations (`cos(A,B)`). We load the `all-MiniLM-L6-v2` transformer to embed the AI's "ideal" answer and the user's actual answer into vectors, grading their semantic proximity from 0.0 to 100.
 2. **`openai-whisper`**
-   - *Why?* Whisper is a powerful sequence-to-sequence model used as the system's Speech-To-Text (STT) layer. It aggressively transcribes the `.wav` audio captured by the React frontend into actionable text.
+   - *Why?* Whisper is a powerful sequence-to-sequence model used as the system's Speech-To-Text (STT) layer. It effectively extracts semantic words traversing audio signals. The parsed transcription is isolated and then thrown through the `SBERT` grading pipeline to evaluate vocabulary relevance simultaneously alongside the voice metrics.
 3. **`librosa`**
-   - *Why?* Music and audio analysis. Used to extract the speech rate (syllables), pitch variance, vocal energy (RMS), and pause durations directly from audio buffers, constructing our cadence features.
+   - *Why?* Music and audio analysis. Used to extract the speech rate (syllables), pitch variance, vocal energy (RMS), and pause durations directly from audio buffers. During preprocessing, it truncates silent intervals actively computing exact non-silent time differentials mapped against the `whisper` semantic extraction array length guaranteeing robust numerical extraction prior to model grading.
 4. **`scikit-learn` (RandomForestRegressor)**
    - *Where and How?* Executed inside `training/train_voice_model.py`. The system builds multiple decision tree nodes relying exclusively on extracted numerical vectors. Instead of requiring massive deep learning matrices for audio, the random forest effectively classifies inputs from `librosa` (pitch frequencies, speech density matrices, pause ratios) preventing noise-gate vulnerabilities. The forest votes together to predict final `fluency_score` and `confidence_score` brackets mathematically avoiding computational overload while accurately grading human speech cadence.
 
@@ -71,3 +106,10 @@ npm run dev
 ```
 
 The system is fully resilient and prepared to process multimodal inputs seamlessly!
+
+## ⚠️ API Quota Limitations & NLP Alternatives
+The `interview-feedback` wrapper heavily leverages the Google Gemini APIs. Because evaluating extensive conversation logs consumes considerable active token brackets, you may eventually hit free-tier rate limits terminating generation wrappers in FastApi.
+If your Gemini tokens become exhausted, consider hot-swapping `routers/interview.py` with these Top 3 AI API Alternatives:
+1. **Groq API**: Offers blazing fast Llama3 API inferences ideal for instant feedback parsing with highly permissive developer rate tiers.
+2. **Anthropic Claude (haiku)**: `claude-3-haiku` yields incredible coding logic context memory processing structured markdown exceptionally well against multi-turn DSA logs.
+3. **OpenAI (`gpt-4o-mini`)**: The baseline gold standard for enterprise systems requiring stable structural API parsing with highly optimized token costing models.

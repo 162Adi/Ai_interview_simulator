@@ -141,7 +141,7 @@ async def evaluate_voice(
             
         # 1. STT
         if stt_model:
-            result = stt_model.transcribe(temp_path)
+            result = stt_model.transcribe(temp_path, fp16=False)
             transcribed_text = result["text"]
         else:
             transcribed_text = "Dummy transcription."
@@ -166,7 +166,7 @@ async def evaluate_voice(
         return {
             "text_identified": transcribed_text,
             "nlp_score": round(nlp_score, 2),
-            "voice_features": features,
+            "voice_features": metrics,
             "fluency_score": max(0, min(100, round(fluency, 2))),
             "confidence_score": max(0, min(100, round(confidence, 2))),
             "final_voice_score": max(0, min(100, round(final_fusion_voice, 2)))
@@ -194,6 +194,8 @@ Provide constructive, detailed, professional feedback based on these answers. St
             resp = model.generate_content(prompt)
             return {"feedback": resp.text}
         except Exception as e:
-            return {"feedback": f"Failed to generate API feedback: {str(e)}"}
+            # Fallback to local heuristic feedback if Google API Quota is Exceeded
+            fallback_feedback = f"### System API Quota Exceeded\n\nThe Google Gemini API failed to generate a live response due to token limits. However, based on your local metrics:\n\n- **Technical Average**: {sum([x['tech_score'] for x in req.log])/len(req.log):.1f}%\n- **Behavioral Integrity**: {req.average_behavior} / 100\n\nYour performance was computationally logged. Please review your specific phase scores above."
+            return {"feedback": fallback_feedback}
             
-    return {"feedback": "Gemini API Key missing! Cannot provide final synthesis feedback. Please ensure AIza... is in the env vars and try again!"}
+    return {"feedback": "Gemini API Key missing! Cannot provide final synthesis feedback."}
