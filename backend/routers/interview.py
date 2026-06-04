@@ -58,6 +58,7 @@ class AnswerEvalRequest(BaseModel):
     ideal_answer: str
     user_answer: str
     keywords: list = []
+    category: str = "DSA"
 
 class FeedbackRequest(BaseModel):
     log: list
@@ -121,7 +122,7 @@ async def generate_question(req: QuestionRequest):
 
 @router.post("/evaluate-answer")
 async def evaluate_answer(req: AnswerEvalRequest):
-    result = evaluator.evaluate(req.user_answer, req.ideal_answer, req.keywords)
+    result = evaluator.evaluate(req.user_answer, req.ideal_answer, req.keywords, req.category)
     # The frontend expects a 0-100 score matrix historically, let's scale the /10 score up to /100 temporarily for UI compat.
     result["score"] = result["score"] * 10
     return result
@@ -129,7 +130,9 @@ async def evaluate_answer(req: AnswerEvalRequest):
 @router.post("/evaluate-voice")
 async def evaluate_voice(
     audio: UploadFile = File(...),
-    ideal_answer: str = Form("Placeholder")
+    ideal_answer: str = Form("Placeholder"),
+    category: str = Form("DSA"),
+    keywords: str = Form("[]")
 ):
     """
     Receives an audio blob, runs Whisper STT -> text_similarity -> librosa extraction -> Voice Model
@@ -148,7 +151,12 @@ async def evaluate_voice(
             
         # 2. NLP Eval (Hybrid Rule Engine)
         # Attempt to extract keywords from form or pass empty
-        nlp_result = evaluator.evaluate(transcribed_text, ideal_answer, []) 
+        try:
+            kw_list = json.loads(keywords)
+        except:
+            kw_list = []
+            
+        nlp_result = evaluator.evaluate(transcribed_text, ideal_answer, kw_list, category) 
         nlp_score = nlp_result["score"] * 10 # Scale to 100
             
         # 3. Audio Features (Librosa DSP Custom Engine)
@@ -174,7 +182,7 @@ async def evaluate_voice(
     except Exception as e:
         raise HTTPException(status_code=500, detail=str(e))
 
-GEMINI_API_KEY = os.getenv("GEMINI_API_KEY", "AIzaSyAZ4bWOkKUdDqOJQRdHNeKxGUOIW_i9o6E")
+GEMINI_API_KEY = os.getenv("GEMINI_API_KEY", "AIzaSyDTrZJqBmRw8Ck6ReGIyS5o-RPJy1pEp8g")
 
 @router.post("/interview-feedback")
 async def get_interview_feedback(req: FeedbackRequest):

@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 
-const TextAnswer = ({ question, idealAnswer, onEvaluationComplete }) => {
+const TextAnswer = ({ question, idealAnswer, category, keywords, onEvaluationComplete }) => {
   const [text, setText] = useState('');
   const [isProcessing, setIsProcessing] = useState(false);
 
@@ -14,7 +14,9 @@ const TextAnswer = ({ question, idealAnswer, onEvaluationComplete }) => {
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ 
           user_answer: text,
-          ideal_answer: idealAnswer || 'Placeholder answer'
+          ideal_answer: idealAnswer || 'Placeholder answer',
+          category: category || 'DSA',
+          keywords: keywords || []
         })
       });
       

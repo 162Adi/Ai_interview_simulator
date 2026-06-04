@@ -1,6 +1,6 @@
 import React, { useState, useRef } from 'react';
 
-const AudioRecorder = ({ question, idealAnswer, onEvaluationComplete }) => {
+const AudioRecorder = ({ question, idealAnswer, category, keywords, onEvaluationComplete }) => {
   const [isRecording, setIsRecording] = useState(false);
   const [isProcessing, setIsProcessing] = useState(false);
   const [transcript, setTranscript] = useState('');
@@ -65,6 +65,8 @@ const AudioRecorder = ({ question, idealAnswer, onEvaluationComplete }) => {
     const formData = new FormData();
     formData.append('audio', blob, 'recording.wav');
     formData.append('ideal_answer', idealAnswer || 'Placeholder answer');
+    formData.append('category', category || 'DSA');
+    formData.append('keywords', JSON.stringify(keywords || []));
 
     try {
       const response = await fetch('http://localhost:8000/api/interview/evaluate-voice', {

@@ -254,12 +254,16 @@ function App() {
                 <TextAnswer 
                   question={questionData?.question} 
                   idealAnswer={questionData?.ideal_answer} 
+                  category={questionData?.category}
+                  keywords={questionData?.keywords}
                   onEvaluationComplete={handleEvaluation} 
                 />
              ) : (
                 <AudioRecorder 
                   question={questionData?.question} 
                   idealAnswer={questionData?.ideal_answer} 
+                  category={questionData?.category}
+                  keywords={questionData?.keywords}
                   onEvaluationComplete={handleEvaluation} 
                 />
              )}

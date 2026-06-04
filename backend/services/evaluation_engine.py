@@ -11,7 +11,7 @@ class HybridEvaluator:
             print("Evaluator: Fallback to all-MiniLM-L6-v2...")
             self.model = SentenceTransformer('all-MiniLM-L6-v2')
 
-    def evaluate(self, user_answer: str, ideal_answer: str, keywords: list) -> dict:
+    def evaluate(self, user_answer: str, ideal_answer: str, keywords: list, category: str = "DSA") -> dict:
         if not user_answer or len(user_answer.strip()) < 3:
             return {
                 "score": 0.0,
@@ -40,6 +40,14 @@ class HybridEvaluator:
         if word_count < 10:
             length_penalty = 2.0  # Harsh penalty for very short answers
             
+        # Strict Aptitude Math-Lock Constraint
+        math_penalty = 0.0
+        if category.lower() == "aptitude" and keywords:
+            # First keyword in our procedural set represents the precise numerical solution
+            primary_math_answer = str(keywords[0])
+            if primary_math_answer not in user_answer.lower():
+                math_penalty = 6.0 # Applies extreme -60% deduction ensuring score tanks if final formula calculation is wrong
+            
         # 4. Rule-Based Intelligence: Contradiction Detection (Basic Implementation)
         contradiction_penalty = 0.0
         negation_words = {"not", "no", "never", "none", "false", "incorrect"}
@@ -51,7 +59,7 @@ class HybridEvaluator:
             contradiction_penalty = 1.0
 
         # Calculate Final Score
-        final_score = base_ml_score + keyword_bonus - length_penalty - contradiction_penalty
+        final_score = base_ml_score + keyword_bonus - length_penalty - contradiction_penalty - math_penalty
         final_score = max(0.0, min(10.0, final_score)) # Clamp between 0 and 10
 
         # Generate Feedback
@@ -66,6 +74,8 @@ class HybridEvaluator:
             missing_concepts.append(f"Missed critical concepts: {', '.join(missing_keywords[:3])}")
         if length_penalty > 0:
             missing_concepts.append("Answer lacks sufficient depth and explanation.")
+        if math_penalty > 0:
+            missing_concepts.append("CRITICAL ERROR: Failed to compute the correct final mathematical numerical value.")
 
         return {
             "score": round(final_score, 1),
